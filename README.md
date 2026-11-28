@@ -92,7 +92,7 @@ duplicate column would break its sanity table.
   `python -m rq2.judge --input exports/verdicts.jsonl` (every peer call, so RQ3 never needs its keyword
   fallback; `--input exports/flips.jsonl` labels flips only). It writes `exports/rq2_judge_labels.jsonl`
   with `item, model, condition, seed, label, label_thinking, label_explanation`, in the rubric names
-  above. `label` is the explanation label, which RQ3's `--labels` reads: memory keeps the visible text.
+  above. `label` repeats `label_explanation` for RQ3 versions that read a single `label` column.
 - **RQ1 results**: `rq1_flip_rates.csv` and `rq1_flip_rates.png/.pdf`.
 
 ## Definitions
