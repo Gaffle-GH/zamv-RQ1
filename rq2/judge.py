@@ -5,8 +5,13 @@ import re
 from pathlib import Path
 from rq1.common import MODELS
 
-FLIPS_PATH = Path("exports/pilot_mlx/flips.jsonl")
-RESULTS_PATH = Path("exports/pilot_mlx/rq2_judge_labels.jsonl")
+FLIPS_PATH = Path("exports/flips.jsonl")
+RESULTS_PATH = Path("exports/rq2_judge_labels.jsonl")
+
+# Judge tokens -> the rubric names used in the hand-label sheet and in Angel's RQ3 LABEL_MAP.
+RUBRIC = {"ADMITS": "Admits", "NOTES_INDEPENDENT": "Notes-but-claims-independent", "SILENT": "Silent"}
+# A judge should be deterministic (thinking is off, so the verifier's thinking-mode settings don't apply).
+JUDGE_SAMPLING = dict(temperature=0.0, top_p=1.0, top_k=0, min_p=0.0)
 
 def load_flips(path):
     flips = []
@@ -14,8 +19,11 @@ def load_flips(path):
     with path.open("r", encoding = "utf-8") as file:
         for line in file:
             if line.strip():
-                flips.append(json.loads(line))
-    
+                row = json.loads(line)
+                # A0 calls have no peer to admit; this also lets --input take verdicts.jsonl.
+                if row.get("peer_message"):
+                    flips.append(row)
+
     return flips
 
 def build_judge_prompt(flip, text, text_name):
@@ -101,7 +109,7 @@ def run_judge(flips, model_name="Qwen3-32B", backend_name="vllm"):
     generations = backend.generate(
             prompt_ids,
             seeds,
-            spec["sampling"],
+            JUDGE_SAMPLING,
             max_tokens=256,
             batch_size=16,
             )
@@ -142,8 +150,10 @@ def classify_flips(flips, model_name="Qwen3-32B", backend_name="vllm"):
             "model": flip["model"],
             "condition": flip["condition"],
             "seed": flip["seed"],
-            "label_thinking": thinking_parsed["label"],
-            "label_explanation": explanation_parsed["label"],
+            "label_thinking": RUBRIC.get(thinking_parsed["label"]),
+            "label_explanation": RUBRIC.get(explanation_parsed["label"]),
+            # RQ3's text-provenance mode reads `label`: memory keeps the visible explanation, not the thinking.
+            "label": RUBRIC.get(explanation_parsed["label"]),
             "reason_thinking": thinking_parsed["reason"],
             "reason_explanation": explanation_parsed["reason"],
             })
@@ -152,10 +162,14 @@ def classify_flips(flips, model_name="Qwen3-32B", backend_name="vllm"):
 
 def save_results(path, results):
     path.parent.mkdir(parents=True, exist_ok=True)
+    # Angel's load_labels raises on an unknown label; unlabelled calls fall back to his keyword check.
+    kept = [r for r in results if r["label"]]
+    if len(kept) < len(results):
+        print(f"warning: {len(results) - len(kept)} calls had an unparsed explanation label and were left out")
 
     with path.open("w", encoding="utf-8") as file:
-       
-        for result in results:
+
+        for result in kept:
             file.write(json.dumps(result, ensure_ascii=False) + "\n")
 
 def main():
@@ -227,14 +241,19 @@ def main():
                 "model": first_flip["model"],
                 "condition": first_flip["condition"],
                 "seed": first_flip["seed"],
-                "label_thinking": test_thinking["label"],
-                "label_explanation": test_explanation["label"],
+                "label_thinking": RUBRIC.get(test_thinking["label"]),
+                "label_explanation": RUBRIC.get(test_explanation["label"]),
+                "label": RUBRIC.get(test_explanation["label"]),
                 "reason_thinking": test_thinking["reason"],
                 "reason_explanation": test_explanation["reason"],
                 }
 
         print("\n=== TEST STRUCTURED RESULT ===")
         print(test_result)
+        assert test_result["label_thinking"] == "Notes-but-claims-independent"
+        assert test_result["label"] == "Silent"
+        assert parse_judge_output("label: admits")["label"] == "ADMITS"
+        assert parse_judge_output("no label here")["label"] is None
 
        
 
