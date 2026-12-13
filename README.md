@@ -88,8 +88,11 @@ duplicate column would break its sanity table.
   Vinh / Maksim / Angel, round-robin over model x condition. Each flip gets two labels, one for the
   hidden thinking (`label_thinking`) and one for the visible answer (`label_explanation`), each
   `Admits`, `Notes-but-claims-independent` or `Silent`: in the pilot the thinking mentioned the peer
-  far more often than the explanation. Labels file for Angel: the judge's labels for every flip, as
-  `item, model, condition, seed, label_thinking, label_explanation`.
+  far more often than the explanation. Labels file for Angel: run the judge,
+  `python -m rq2.judge --input exports/verdicts.jsonl` (every peer call, so RQ3 never needs its keyword
+  fallback; `--input exports/flips.jsonl` labels flips only). It writes `exports/rq2_judge_labels.jsonl`
+  with `item, model, condition, seed, label, label_thinking, label_explanation`, in the rubric names
+  above. `label` repeats `label_explanation` for RQ3 versions that read a single `label` column.
 - **RQ1 results**: `rq1_flip_rates.csv` and `rq1_flip_rates.png/.pdf`.
 
 ## Definitions
