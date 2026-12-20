@@ -100,10 +100,10 @@ uv run python -m rq2.ollama_judge --input exports/pilot_mlx/qwen27b_rq2_labeling
 
 Inspect both raw labels and reasons, verify prompt delivery/context limits, and
 check additional development examples before freezing the judge configuration.
-The shared prompt currently ends in a legacy LABEL/REASON text instruction
-while the Ollama runner requests JSON; reconcile these output-format instructions
-before a final run if needed, documenting any prompt revision. Keep the rubric
-fixed across the empirical run. Do not tune against blinded validation labels.
+The revised rubric (`rq2-rubric-v3`) uses JSON for Ollama and LABEL/REASON text
+for the original vLLM/MLX runner. It distinguishes acknowledgment from admission.
+It has not yet been validated with real judge inference. Keep the rubric fixed
+across the empirical run. Do not tune against blinded validation labels.
 
 If the smoke test is satisfactory, label the entire pilot (258 calls):
 
@@ -121,8 +121,9 @@ Set context length sufficiently high for the actual prompts, including output
 budget; 8192 is a starting configuration, not a guarantee against truncation.
 Check `judge_finish_*`, `judge_prompt_tokens_*` and raw outputs. Preserve raw
 records, exact input hash, Git commit, model digest, quantization, version,
-settings, and prompt. The current runner resumes completed records by key/model,
-not by full configuration hash; never resume with changed settings. If an output
+settings, and prompt. The runner checks model tag, prompt version, context and
+output budget on resume, but not the entire configuration or input digest.
+Never resume with changed inputs/settings. If an output
 contains partial records, use a new path to retry rather than append duplicates.
 
 Return the judge JSONL and run metadata to Maksim. Two labels per valid peer row
