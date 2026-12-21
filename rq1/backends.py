@@ -7,6 +7,9 @@ MLX: Apple-silicon pilots (4-bit). Batches share one RNG seed (seeds[0]); per-re
 vLLM: A100 runs (bf16). Per-request seeds. Untested on this machine (no CUDA) -- run the smoke test first.
 """
 
+import json
+import os
+
 from huggingface_hub import HfApi, snapshot_download
 
 
@@ -65,8 +68,11 @@ class VLLMBackend:
     def __init__(self, repo, tp=1, max_model_len=16384):
         from vllm import LLM
         self.repo, self.revision = repo, revision_of(repo)
-        self.llm = LLM(model=repo, revision=self.revision, tensor_parallel_size=tp, max_model_len=max_model_len,
-                       enable_prefix_caching=True, gpu_memory_utilization=0.90, seed=0)
+        kw = dict(model=repo, revision=self.revision, tensor_parallel_size=tp, max_model_len=max_model_len,
+                  enable_prefix_caching=True, gpu_memory_utilization=0.90, seed=0)
+        # RQ1_VLLM_ARGS (JSON) overrides these for small local GPUs, e.g. fp8 weights/KV; rows don't record it, so keep such runs in their own folder
+        kw.update(json.loads(os.environ.get("RQ1_VLLM_ARGS", "{}")))
+        self.llm = LLM(**kw)
         self.tok = self.llm.get_tokenizer()
 
     def generate(self, prompt_ids, seeds, sampling, max_tokens, batch_size=None):
